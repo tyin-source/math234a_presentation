@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gradient Demos</title>
+<style>
+:root{--bg:#ffffff;--ink:#17212b;--muted:#5a6773;--line:#d9e0e6;--accent:#0b7a68;--accent-soft:#e2f2ee;--sink:#c2571f;--mode:#7a3fb0}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:19px;margin:0 8px 0 0;font-weight:600}
+.tab{font:inherit;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:#f4f7f9;color:var(--ink);cursor:pointer}
+.tab.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.keys{color:var(--muted);font-size:13.5px;margin-left:auto}
+main{padding:10px 16px 16px;max-width:1500px;margin:0 auto}
+.panel{display:none}
+.panel.on{display:block}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:6px 0 10px}
+.group{display:flex;align-items:center;gap:6px}
+.group b{font-weight:600;margin-right:2px}
+.opt{font:inherit;padding:4px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);cursor:pointer}
+.opt.on{border-color:var(--accent);background:var(--accent-soft);color:#064d42;font-weight:600}
+.big{font-size:22px;font-variant-numeric:tabular-nums}
+.note{color:var(--muted);font-size:14px;max-width:1200px}
+canvas{display:block;width:100%;border:1px solid var(--line);border-radius:10px;background:#fff}
+.two{display:grid;grid-template-columns:2fr 1fr;gap:14px}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+input[type=range]{width:280px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Protein gradient in a cylindrical cell</h1>
+  <button class="tab on" id="tabA">A &middot; Brownian particles</button>
+  <button class="tab" id="tabB">B &middot; Why R/2.405</button>
+  <span class="keys">Space: play/pause &middot; A/B: switch &middot; 1/2/3: R = 5/10/20 &micro;m &middot; D: change D &middot; 0: restart</span>
+</header>
+<main>
+<section class="panel on" id="panelA">
+  <div class="row">
+    <div class="group"><b>R</b>
+      <button class="opt" data-r="5">5 &micro;m</button><button class="opt on" data-r="10">10 &micro;m</button><button class="opt" data-r="20">20 &micro;m</button></div>
+    <div class="group"><b>D</b>
+      <button class="opt" data-d="0.5">0.5</button><button class="opt on" data-d="1">1</button><button class="opt" data-d="2">2</button><button class="opt" data-d="4">4</button>
+      <span class="note">&micro;m&sup2;/s</span></div>
+    <button class="opt" id="playA">Pause</button>
+    <button class="opt" id="resetA">Restart</button>
+    <span class="big" id="readA"></span>
+  </div>
+  <canvas id="simCanvas" data-h="300"></canvas>
+  <div style="height:10px"></div>
+  <canvas id="histCanvas" data-h="270"></canvas>
+  <p class="note">2500 particles are released at the left pole of a cylinder 80&nbsp;&micro;m long, diffuse, are captured when they touch the wall or an end cap (orange) and are carried back to the release point near the left pole (the transport is drawn as instantaneous; it does not change the steady profile). Upper panel: side view (y&ndash;z projection). Lower panel: time-averaged C(z)/c<sub>0</sub> on a log scale; the dashed line has slope &minus;2.405/R. Release point 0.25R from the pole (the paper uses 0.05R; the far-field profile does not depend on it).</p>
+</section>
+
+<section class="panel" id="panelB">
+  <div class="row">
+    <div class="group"><b>distance from the source d</b>
+      <input type="range" id="dSlider" min="0.05" max="2" step="0.01" value="0.05">
+      <span class="big" id="dRead"></span></div>
+    <button class="opt" id="playB">Play</button>
+    <span class="big" id="devRead"></span>
+  </div>
+  <div class="two">
+    <canvas id="profCanvas" data-h="380"></canvas>
+    <canvas id="diskCanvas" data-h="380"></canvas>
+  </div>
+  <p class="note">Exact cross-section profile of a point source on the axis of a long absorbing cylinder: c(r,d)/c(0,d) = &Sigma;<sub>n</sub> w<sub>n</sub> J<sub>0</sub>(x<sub>n</sub>r/R) / &Sigma;<sub>n</sub> w<sub>n</sub>, with w<sub>n</sub> = e<sup>&minus;x<sub>n</sub>d/R</sup> / (x<sub>n</sub>J<sub>1</sub>(x<sub>n</sub>)<sup>2</sup>) and x<sub>n</sub> the zeros of J<sub>0</sub> (150 modes). Dashed: the drum's slowest mode J<sub>0</sub>(2.405&nbsp;r/R). Mode n decays like e<sup>&minus;x<sub>n</sub>d/R</sup>, so beyond about one radius only n = 1 is left.</p>
+</section>
+</main>
+
+<script>
+"use strict";
+// ---------- Bessel functions (Numerical Recipes rational and asymptotic approximations) ----------
+function J0(x){
+  const ax=Math.abs(x);
+  if(ax<8){
+    const y=x*x;
+    const a1=57568490574.0+y*(-13362590354.0+y*(651619640.7+y*(-11214424.18+y*(77392.33017+y*(-184.9052456)))));
+    const a2=57568490411.0+y*(1029532985.0+y*(9494680.718+y*(59272.64853+y*(267.8532712+y*1.0))));
+    return a1/a2;
+  }
+  const z=8/ax, y=z*z, xx=ax-0.785398164;
+  const p=1.0+y*(-0.1098628627e-2+y*(0.2734510407e-4+y*(-0.2073370639e-5+y*0.2093887211e-6)));
+  const q=-0.1562499995e-1+y*(0.1430488765e-3+y*(-0.6911147651e-5+y*(0.7621095161e-6-y*0.934935152e-7)));
+  return Math.sqrt(0.636619772/ax)*(Math.cos(xx)*p-z*Math.sin(xx)*q);
+}
+function J1(x){
+  const ax=Math.abs(x);
+  if(ax<8){
+    const y=x*x;
+    const a1=x*(72362614232.0+y*(-7895059235.0+y*(242396853.1+y*(-2972611.439+y*(15704.48260+y*(-30.16036606))))));
+    const a2=144725228442.0+y*(2300535178.0+y*(18583304.74+y*(99447.43394+y*(376.9991397+y*1.0))));
+    return a1/a2;
+  }
+  const z=8/ax, y=z*z, xx=ax-2.356194491;
+  const p=1.0+y*(0.183105e-2+y*(-0.3516396496e-4+y*(0.2457520174e-5+y*(-0.240337019e-6))));
+  const q=0.04687499995+y*(-0.2002690873e-3+y*(0.8449199096e-5+y*(-0.88228987e-6+y*0.105787412e-6)));
+  const v=Math.sqrt(0.636619772/ax)*(Math.cos(xx)*p-z*Math.sin(xx)*q);
+  return x<0?-v:v;
+}
+const NMODE=150, XS=new Float64Array(NMODE), J1X=new Float64Array(NMODE);
+for(let n=1;n<=NMODE;n++){
+  const b=(n-0.25)*Math.PI;
+  let x=b+1/(8*b)-31/(384*b*b*b);
+  for(let k=0;k<6;k++) x+=J0(x)/J1(x);
+  XS[n-1]=x; J1X[n-1]=J1(x);
+}
+const X01=XS[0];
+
+// ---------- canvas helper (sharp on high-DPI screens) ----------
+function prep(cv){
+  const dpr=window.devicePixelRatio||1, h=+cv.dataset.h, w=cv.clientWidth;
+  cv.style.height=h+"px";
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
+  const ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx,w,h};
+}
+const css=getComputedStyle(document.documentElement);
+const C_ACC=css.getPropertyValue("--accent").trim(), C_SINK=css.getPropertyValue("--sink").trim(),
+      C_MODE=css.getPropertyValue("--mode").trim(), C_INK=css.getPropertyValue("--ink").trim(),
+      C_MUTED=css.getPropertyValue("--muted").trim(), C_LINE=css.getPropertyValue("--line").trim();
+
+// ====================== Demo A: Brownian particles ======================
+const LC=80, NP=2500, NB=80;
+let R=10, D=1, runningA=true, tSim=0, stepAcc=0, samples=0, tauProg=0;
+const px=new Float64Array(NP), py=new Float64Array(NP), pz=new Float64Array(NP), counts=new Float64Array(NB);
+let flashes=[], spare=null;
+function gauss(){
+  if(spare!==null){const g=spare;spare=null;return g;}
+  let u=0; while(u===0) u=Math.random();
+  const v=Math.random(), m=Math.sqrt(-2*Math.log(u));
+  spare=m*Math.sin(2*Math.PI*v); return m*Math.cos(2*Math.PI*v);
+}
+function restartA(){
+  // all particles start at the release point, so the gradient visibly grows out of the pole
+  for(let i=0;i<NP;i++){ px[i]=0; py[i]=0; pz[i]=0.25*R; }
+  tSim=0; stepAcc=0; tauProg=0; clearHist(); flashes=[];
+}
+function clearHist(){ counts.fill(0); samples=0; }
+function stepA(){
+  // step size 0.03R per coordinate; the wall is moved in by 0.5826 sigma to cancel the discrete-step overshoot bias
+  const sigma=0.03*R, dt=sigma*sigma/(2*D), shift=0.5826*sigma;
+  const Rin=R-shift, Rin2=Rin*Rin, z0=0.25*R;
+  stepAcc+=9*D;                       // 9D steps per frame = 0.004 R^2 seconds of physical time
+  while(stepAcc>=1){
+    stepAcc-=1;
+    for(let i=0;i<NP;i++){
+      const x=px[i]+sigma*gauss(), y=py[i]+sigma*gauss(), z=pz[i]+sigma*gauss();
+      if(x*x+y*y>=Rin2||z<=shift||z>=LC-shift){
+        if(flashes.length<400&&Math.random()<0.2) flashes.push({z:Math.min(Math.max(z,0),LC),y:Math.max(-R,Math.min(R,y)),age:0});
+        px[i]=0; py[i]=0; pz[i]=z0;   // captured, carried back, released again at the pole
+      } else { px[i]=x; py[i]=y; pz[i]=z; }
+    }
+    tSim+=dt;
+    tauProg+=dt*X01*X01*D/(R*R);      // elapsed time in units of the slowest relaxation time R^2/(2.405^2 D)
+  }
+  // collect only after 8 relaxation times, when the leftovers of the uniform start (about e^-8) are gone
+  if(tauProg>8){ for(let i=0;i<NP;i++){ const b=Math.floor(pz[i]/LC*NB); if(b>=0&&b<NB) counts[b]+=1; } samples++; }
+}
+function inWindow(b){
+  // bins at distance >= 1.5R from the source, >= 2.5 lambda from the far cap, with enough counts
+  const zc=(b+0.5)*LC/NB, lamT=R/X01;
+  return zc-0.25*R>=1.5*R && zc<=LC-2.5*lamT && counts[b]>=50;
+}
+function fitLambda(){
+  // weighted least squares of ln C against z; weight = counts (Poisson: var(ln N) ~ 1/N)
+  let S=0,Sz=0,Sy=0,Szz=0,Szy=0,m=0;
+  for(let b=0;b<NB;b++){
+    if(!inWindow(b)) continue;
+    const zc=(b+0.5)*LC/NB, y=Math.log(counts[b]), w=counts[b];
+    S+=w; Sz+=w*zc; Sy+=w*y; Szz+=w*zc*zc; Szy+=w*zc*y; m++;
+  }
+  if(m<4) return null;
+  const slope=(S*Szy-Sz*Sy)/(S*Szz-Sz*Sz); return slope<0?-1/slope:null;
+}
+function drawSim(){
+  const {ctx,w,h}=prep(document.getElementById("simCanvas"));
+  ctx.clearRect(0,0,w,h);
+  const L=58,Rt=18, X=z=>L+(w-L-Rt)*z/LC, ymax=21, Y=y=>h/2-(h/2-22)*y/ymax;
+  // cylinder (side view) with absorbing wall
+  ctx.fillStyle="#f3faf8"; ctx.fillRect(X(0),Y(R),X(LC)-X(0),Y(-R)-Y(R));
+  // particles
+  ctx.fillStyle="rgba(11,122,104,0.55)";
+  for(let i=0;i<NP;i++){ ctx.fillRect(X(pz[i])-1.2,Y(py[i])-1.2,2.4,2.4); }
+  // captures
+  for(const f of flashes){ ctx.fillStyle="rgba(194,87,31,"+(1-f.age/14).toFixed(2)+")"; ctx.beginPath(); ctx.arc(X(f.z),Y(f.y),3,0,2*Math.PI); ctx.fill(); f.age++; }
+  flashes=flashes.filter(f=>f.age<14);
+  ctx.strokeStyle=C_SINK; ctx.lineWidth=3; ctx.strokeRect(X(0),Y(R),X(LC)-X(0),Y(-R)-Y(R));
+  // release point and transport arrow
+  ctx.fillStyle="#064d42"; ctx.beginPath(); ctx.arc(X(0.25*R),Y(0),5,0,2*Math.PI); ctx.fill();
+  const ya=Y(R)-11; ctx.strokeStyle=C_SINK; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(X(LC*0.42),ya); ctx.lineTo(X(1.5),ya); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(X(1.5),ya); ctx.lineTo(X(1.5)+9,ya-5); ctx.lineTo(X(1.5)+9,ya+5); ctx.closePath(); ctx.fillStyle=C_SINK; ctx.fill();
+  ctx.font="14px Segoe UI, system-ui, sans-serif"; ctx.fillStyle=C_SINK; ctx.textBaseline="bottom";
+  ctx.fillText("captured at the wall, carried back to the pole", X(LC*0.42)+8, ya+6);
+  // axis
+  ctx.fillStyle=C_MUTED; ctx.textBaseline="top"; ctx.font="13px Segoe UI, system-ui, sans-serif";
+  for(let z=0;z<=LC;z+=10){ ctx.fillText(String(z), X(z)-6, h-18); }
+  ctx.fillText("z (µm)", 6, h-18);   // in the tick row, left of "0": never collides with the wall at R = 20
+  ctx.save(); ctx.translate(16,h/2); ctx.rotate(-Math.PI/2); ctx.textAlign="center"; ctx.fillText("pole", 0, 0); ctx.restore();
+}
+function drawHist(){
+  const {ctx,w,h}=prep(document.getElementById("histCanvas"));
+  ctx.clearRect(0,0,w,h);
+  const L=58,Rt=18,T=14,B=34, X=z=>L+(w-L-Rt)*z/LC, lo=-3, hi=2, Y=v=>T+(h-T-B)*(hi-Math.log10(v))/(hi-lo);
+  // grid
+  ctx.strokeStyle=C_LINE; ctx.lineWidth=1; ctx.fillStyle=C_MUTED; ctx.font="13px Segoe UI, system-ui, sans-serif"; ctx.textBaseline="middle";
+  for(let e=lo;e<=hi;e++){ const y=Y(Math.pow(10,e)); ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(w-Rt,y); ctx.stroke(); ctx.fillText("1e"+e, 14, y); }
+  ctx.textBaseline="top"; for(let z=0;z<=LC;z+=10){ ctx.fillText(String(z), X(z)-6, h-B+8); }
+  ctx.fillText("C(z)/c₀  (time average, log scale)", L+8, T+2);
+  const total=counts.reduce((a,b)=>a+b,0);
+  if(total>0){
+    const mean=total/NB;
+    ctx.fillStyle=C_ACC;
+    for(let b=0;b<NB;b++){ if(counts[b]>0){ const v=counts[b]/mean; if(v>=Math.pow(10,lo)&&v<=Math.pow(10,hi)){ ctx.fillRect(X((b+0.5)*LC/NB)-3,Y(v)-3,6,6); } } }
+    // theory line, slope -2.405/R, amplitude fitted in the same window as lambda
+    const lamT=R/X01; let s=0,m=0;
+    for(let b=0;b<NB;b++){ if(inWindow(b)){ const zc=(b+0.5)*LC/NB; s+=counts[b]*(Math.log(counts[b]/mean)+zc/lamT); m+=counts[b]; } }
+    if(m>0){
+      const A=Math.exp(s/m); ctx.strokeStyle=C_INK; ctx.setLineDash([7,6]); ctx.lineWidth=2; ctx.beginPath();
+      let first=true;
+      for(let z=0.75*R; z<=LC; z+=0.5){ const v=A*Math.exp(-z/lamT); if(v<Math.pow(10,lo)) break; const yy=Y(Math.min(v,Math.pow(10,hi))); if(first){ctx.moveTo(X(z),yy);first=false;} else ctx.lineTo(X(z),yy); }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+  } else {
+    ctx.fillStyle=C_MUTED; ctx.fillText("the gradient is forming; collecting starts after 8 relaxation times R²/(2.405² D)…", L+8, T+26);
+  }
+}
+function readoutA(){
+  const lam=samples>30?fitLambda():null, lamT=R/X01;
+  document.getElementById("readA").textContent=
+    "t = "+tSim.toFixed(0)+" s    λ (simulation) = "+(lam?lam.toFixed(2):"…")+" µm    R/2.405 = "+lamT.toFixed(2)+" µm";
+}
+function setR(v){ R=v; document.querySelectorAll("[data-r]").forEach(b=>b.classList.toggle("on",+b.dataset.r===v)); restartA(); }
+function setD(v){ D=v; document.querySelectorAll("[data-d]").forEach(b=>b.classList.toggle("on",+b.dataset.d===v)); clearHist(); }
+document.querySelectorAll("[data-r]").forEach(b=>b.addEventListener("click",()=>setR(+b.dataset.r)));
+document.querySelectorAll("[data-d]").forEach(b=>b.addEventListener("click",()=>setD(+b.dataset.d)));
+document.getElementById("playA").addEventListener("click",()=>{ runningA=!runningA; document.getElementById("playA").textContent=runningA?"Pause":"Play"; });
+document.getElementById("resetA").addEventListener("click",restartA);
+
+// ====================== Demo B: the drum's slowest mode ======================
+let dB=0.05, playingB=false, lastB=0;
+const NR=240, prof=new Float64Array(NR+1);
+function computeProfile(d){
+  let den=0; const w=new Float64Array(NMODE);
+  for(let n=0;n<NMODE;n++){ w[n]=Math.exp(-XS[n]*d)/(XS[n]*J1X[n]*J1X[n]); den+=w[n]; }
+  for(let i=0;i<=NR;i++){ const r=i/NR; let s=0; for(let n=0;n<NMODE;n++){ if(w[n]<1e-14*den) break; s+=w[n]*J0(XS[n]*r); } prof[i]=s/den; }
+}
+function drawB(){
+  if(document.getElementById("profCanvas").clientWidth===0) return;   // panel hidden: nothing to draw
+  computeProfile(dB);
+  let dev=0; for(let i=0;i<=NR;i++){ dev=Math.max(dev,Math.abs(prof[i]-J0(X01*i/NR))); }
+  document.getElementById("dRead").textContent="d = "+dB.toFixed(2)+" R";
+  document.getElementById("devRead").textContent="largest difference from J₀(2.405 r/R): "+(100*dev).toFixed(1)+"%";
+  // profile plot
+  let g=prep(document.getElementById("profCanvas")), ctx=g.ctx, w=g.w, h=g.h;
+  ctx.clearRect(0,0,w,h);
+  const L=58,Rt=24,T=18,B=40, X=r=>L+(w-L-Rt)*r, Y=v=>T+(h-T-B)*(1.05-v)/1.15;
+  ctx.strokeStyle=C_LINE; ctx.lineWidth=1; ctx.fillStyle=C_MUTED; ctx.font="13px Segoe UI, system-ui, sans-serif"; ctx.textBaseline="middle";
+  for(const v of [0,0.25,0.5,0.75,1]){ const y=Y(v); ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(w-Rt,y); ctx.stroke(); ctx.fillText(v.toFixed(2),12,y); }
+  ctx.textBaseline="top"; for(const r of [0,0.25,0.5,0.75,1]){ ctx.fillText(r.toFixed(2),X(r)-12,h-B+8); }
+  ctx.fillText("r / R   (the wall is at r/R = 1, where c = 0)", L+(w-L-Rt)/2-130, h-18);
+  ctx.strokeStyle=C_MODE; ctx.setLineDash([8,6]); ctx.lineWidth=2.5; ctx.beginPath();
+  for(let i=0;i<=NR;i++){ const r=i/NR, yy=Y(J0(X01*r)); if(i===0) ctx.moveTo(X(r),yy); else ctx.lineTo(X(r),yy); } ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle=C_ACC; ctx.lineWidth=3.5; ctx.beginPath();
+  for(let i=0;i<=NR;i++){ const r=i/NR, yy=Y(Math.max(-0.1,Math.min(1.05,prof[i]))); if(i===0) ctx.moveTo(X(r),yy); else ctx.lineTo(X(r),yy); } ctx.stroke();
+  ctx.font="15px Segoe UI, system-ui, sans-serif"; ctx.textBaseline="alphabetic";
+  ctx.fillStyle=C_ACC; ctx.fillText("exact profile c(r,d)/c(0,d)", X(0.52), Y(0.93));
+  ctx.fillStyle=C_MODE; ctx.fillText("slowest drum mode J₀(2.405 r/R)", X(0.52), Y(0.82));
+  // disk heat map
+  g=prep(document.getElementById("diskCanvas")); ctx=g.ctx; w=g.w; h=g.h;
+  ctx.clearRect(0,0,w,h);
+  const rad=Math.min(w,h)/2-30, cx=w/2, cy=h/2-6, dpr=window.devicePixelRatio||1;
+  if(rad<=10) return;
+  const size=Math.ceil(2*rad*dpr), img=ctx.createImageData(size,size);
+  for(let j=0;j<size;j++) for(let i=0;i<size;i++){
+    const xx=(i+0.5)/size*2-1, yy=(j+0.5)/size*2-1, rr=Math.sqrt(xx*xx+yy*yy), k=(j*size+i)*4;
+    if(rr<=1){ const v=Math.max(0,Math.min(1,prof[Math.min(NR,Math.round(rr*NR))])); img.data[k]=Math.round(255-(255-11)*v); img.data[k+1]=Math.round(255-(255-122)*v); img.data[k+2]=Math.round(255-(255-104)*v); img.data[k+3]=255; }
+    else img.data[k+3]=0;
+  }
+  ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.putImageData(img,Math.round((cx-rad)*dpr),Math.round((cy-rad)*dpr)); ctx.restore();
+  ctx.strokeStyle=C_SINK; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(cx,cy,rad,0,2*Math.PI); ctx.stroke();
+  ctx.fillStyle=C_MUTED; ctx.font="14px Segoe UI, system-ui, sans-serif"; ctx.textAlign="center";
+  ctx.fillText("cross-section at distance d (the \"drum\")", cx, h-10); ctx.textAlign="left";
+}
+const slider=document.getElementById("dSlider");
+slider.addEventListener("input",()=>{ dB=+slider.value; playingB=false; document.getElementById("playB").textContent="Play"; drawB(); });
+document.getElementById("playB").addEventListener("click",()=>{ if(!playingB&&dB>=1.99) dB=0.05; playingB=!playingB; lastB=performance.now(); document.getElementById("playB").textContent=playingB?"Pause":"Play"; });
+
+// ====================== switching, keys, loop ======================
+let panel="A";
+function show(p){ panel=p; document.getElementById("panelA").classList.toggle("on",p==="A"); document.getElementById("panelB").classList.toggle("on",p==="B");
+  document.getElementById("tabA").classList.toggle("on",p==="A"); document.getElementById("tabB").classList.toggle("on",p==="B"); if(p==="B") drawB(); }
+document.getElementById("tabA").addEventListener("click",()=>show("A"));
+document.getElementById("tabB").addEventListener("click",()=>show("B"));
+document.addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  if(k===" "){ e.preventDefault(); if(panel==="A") document.getElementById("playA").click(); else document.getElementById("playB").click(); }
+  else if(k==="a") show("A"); else if(k==="b") show("B");
+  else if(k==="1") setR(5); else if(k==="2") setR(10); else if(k==="3") setR(20);
+  else if(k==="d"){ const ds=[0.5,1,2,4]; setD(ds[(ds.indexOf(D)+1)%ds.length]); }
+  else if(k==="0"){ if(panel==="A") restartA(); else { dB=0.05; slider.value=dB; drawB(); } }
+});
+// a button keeps focus after a mouse click, and Space/Enter would then press it a second time
+document.addEventListener("pointerup",()=>{ const a=document.activeElement; if(a&&a.tagName==="BUTTON") a.blur(); });
+function loop(ts){
+  try{
+    if(panel==="A"){ if(runningA) stepA(); drawSim(); drawHist(); readoutA(); }
+    else if(playingB&&ts-lastB>40){
+      // d moves at 0.3 R per second whatever the refresh rate (about 8 s from 0.05R to 2R);
+      // it holds 1.2 s at d = R so the readout can be read out loud
+      const next=Math.min(2,dB+0.3*Math.min(0.2,(ts-lastB)/1000));
+      if(dB<1&&next>=1){ dB=1; lastB=ts+1200; } else { dB=next; lastB=ts; }
+      slider.value=dB; drawB();
+      if(dB>=2){ playingB=false; document.getElementById("playB").textContent="Play"; }
+    }
+  }catch(e){ console.error(e); }       // never let one bad frame stop the animation during the talk
+  requestAnimationFrame(loop);
+}
+window.addEventListener("resize",()=>{ if(panel==="B") drawB(); });
+restartA(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>

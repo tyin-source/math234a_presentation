@@ -1,0 +1,15 @@
+# LaTeX build products
+*.aux
+*.log
+*.nav
+*.out
+*.snm
+*.toc
+*.vrb
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+slides/main.pdf
+
+# local clone of the GitHub repo (not part of this repository's content)
+math234a-presentation/
